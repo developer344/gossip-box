@@ -1,0 +1,33 @@
+{
+  "expo": {
+    "name": "The Gossip Box",
+    "slug": "gossip-box",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.yourname.gossipbox"
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#1B1020",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "package": "com.yourname.gossipbox"
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-font"
+    ],
+    "scheme": "gossipbox",
+    "backgroundColor": "#1B1020"
+  }
+}
