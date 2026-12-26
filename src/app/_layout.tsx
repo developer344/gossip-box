@@ -47,6 +47,7 @@ export default function RootLayout() {
         >
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen name="join" options={{ headerShown: false }} />
+          <Stack.Screen name="about" options={{ title: t('nav.about'), headerBackTitle: t('nav.back') }} />
           <Stack.Screen name="privacy" options={{ title: t('nav.privacy'), headerBackTitle: t('nav.back') }} />
           <Stack.Screen name="scan" options={{ title: t('nav.scan'), headerBackTitle: t('nav.back') }} />
           <Stack.Screen name="box/[id]/invite" options={{ title: t('nav.invite'), headerBackTitle: t('nav.back') }} />

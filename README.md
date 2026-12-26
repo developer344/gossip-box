@@ -149,6 +149,7 @@ src/app/(tabs)/            the main tabs: your boxes, join (enter.tsx), new box,
 src/app/box/[id]/(tabs)/   the tabs of one box: the box itself, read slips, people, settings
 src/app/box/[id]/invite.tsx    invite friends: QR code, link and long code
 src/app/scan.tsx           scan a friend's QR code
+src/app/about.tsx          what the app is and how a round goes
 src/app/privacy.tsx        privacy summary, the policy, "Delete my data"
 src/app/box/[id]/report.tsx    report a slip
 src/components/TermsGate.tsx  the rules everyone agrees to before using the app
