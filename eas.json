@@ -3,8 +3,17 @@
   "build": {
     "preview": {
       "distribution": "internal",
-      "android": { "buildType": "apk" }
+      "android": { "buildType": "apk" },
+      "env": {
+        "EXPO_PUBLIC_SERVER_URL": "wss://d1jqx2kvyyv1tw.cloudfront.net",
+        "EXPO_PUBLIC_WEB_URL": "https://developer344.github.io/gossip-box"
+      }
     },
-    "production": {}
+    "production": {
+      "env": {
+        "EXPO_PUBLIC_SERVER_URL": "wss://d1jqx2kvyyv1tw.cloudfront.net",
+        "EXPO_PUBLIC_WEB_URL": "https://developer344.github.io/gossip-box"
+      }
+    }
   }
 }

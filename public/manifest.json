@@ -1,0 +1,14 @@
+{
+  "name": "The Gossip Box",
+  "short_name": "Gossip Box",
+  "description": "Drop it in anonymously. Hear it all tonight.",
+  "icons": [
+    { "src": "icon-192.png", "type": "image/png", "sizes": "192x192" },
+    { "src": "icon-512.png", "type": "image/png", "sizes": "512x512" }
+  ],
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "theme_color": "#1B1020",
+  "background_color": "#1B1020"
+}

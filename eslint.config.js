@@ -9,7 +9,7 @@ module.exports = defineConfig([
   expoConfig,
   {
     // The gossip server and these config files run in Node, not in the app.
-    files: ['server/**/*.{js,mjs}', 'eslint.config.js', '.storybook/main.ts'],
+    files: ['server/**/*.ts', 'eslint.config.js', '.storybook/main.ts'],
     languageOptions: { globals: globals.node },
   },
   {

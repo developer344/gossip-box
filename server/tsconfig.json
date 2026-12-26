@@ -1,0 +1,17 @@
+{
+  // Node runs these .ts files directly by stripping the types, so there is no build step.
+  // erasableSyntaxOnly keeps out TypeScript features Node can't strip (enums, parameter properties…).
+  "compilerOptions": {
+    "target": "esnext",
+    "lib": ["esnext"],
+    "module": "nodenext",
+    "types": ["node"],
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true
+  }
+}

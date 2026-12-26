@@ -24,13 +24,13 @@ export function serverUrl(): string {
 }
 
 type Pending = { resolve: (v: any) => void; reject: (e: Error) => void; timer: ReturnType<typeof setTimeout> };
-type Status = { connected: boolean; userId: string | null; everConnected: boolean };
+type Status = { connected: boolean; userId: string | null; everConnected: boolean; privacyDate: string | null; termsDate: string | null };
 
 let ws: WebSocket | null = null;
 let nextId = 1;
 let retry = 0;
 let started = false;
-let status: Status = { connected: false, userId: null, everConnected: false };
+let status: Status = { connected: false, userId: null, everConnected: false, privacyDate: null, termsDate: null };
 let readyWaiters: (() => void)[] = [];
 
 const pending = new Map<number, Pending>();
@@ -43,8 +43,9 @@ function setStatus(patch: Partial<Status>) {
   statusListeners.forEach((l) => l(status));
 }
 
+const KEY = 'gossipbox:token';
+
 async function deviceToken(): Promise<string> {
-  const KEY = 'gossipbox:token';
   try {
     const saved = await AsyncStorage.getItem(KEY);
     if (saved) return saved;
@@ -55,6 +56,13 @@ async function deviceToken(): Promise<string> {
     await AsyncStorage.setItem(KEY, token);
   } catch {}
   return token;
+}
+
+/** Forget who this phone is, and reconnect as somebody new. */
+export async function resetIdentity() {
+  await AsyncStorage.removeItem(KEY);
+  boxCache.clear();
+  ws?.close();
 }
 
 function rawSend(msg: object) {
@@ -71,7 +79,7 @@ function connect() {
     const id = nextId++;
     pending.set(id, {
       resolve: (data) => {
-        setStatus({ connected: true, userId: data.userId, everConnected: true });
+        setStatus({ connected: true, userId: data.userId, everConnected: true, privacyDate: data.privacyDate ?? null, termsDate: data.termsDate ?? null });
         readyWaiters.splice(0).forEach((w) => w());
         // pick up live updates again after a reconnect
         boxListeners.forEach((set, boxId) => {

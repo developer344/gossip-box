@@ -1,3 +1,5 @@
+import { Platform } from 'react-native';
+
 // Late-night party palette: deep plum room, kraft-cardboard box, cream paper slips.
 export const C = {
   bg: '#1B1020',
@@ -18,7 +20,11 @@ export const C = {
   danger: '#FF6B6B',
 };
 
+// The handwriting has Latin and Cyrillic letters. Phones pick a clean font for the rest by themselves; browsers would
+// pick an old-fashioned one, so they are told.
+const withFallback = (font: string) => (Platform.OS === 'web' ? `${font}, system-ui, sans-serif` : font);
+
 export const F = {
-  hand: 'Caveat_700Bold',
-  handLight: 'Caveat_400Regular',
+  hand: withFallback('Caveat_700Bold'),
+  handLight: withFallback('Caveat_400Regular'),
 };

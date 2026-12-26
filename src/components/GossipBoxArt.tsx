@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Animated, Easing, StyleSheet, Text, View } from 'react-native';
+import { useI18n } from '../lib/i18n';
 import { C, F } from '../lib/theme';
 
 type Props = {
@@ -12,6 +13,7 @@ type Props = {
 
 /** The cardboard gossip box, drawn with plain views. */
 export function GossipBoxArt({ count, open, bump, size = 240, caption }: Props) {
+  const { t } = useI18n();
   const [wobble] = useState(() => new Animated.Value(0));
   const [lid] = useState(() => new Animated.Value(open ? 1 : 0));
 
@@ -35,6 +37,7 @@ export function GossipBoxArt({ count, open, bump, size = 240, caption }: Props) 
   }, [open, lid]);
 
   const w = size;
+  const scale = Math.min(1, size / 200); // of the letters on the sticker
   const h = size * 0.62;
   const rotate = wobble.interpolate({ inputRange: [-1, 1], outputRange: ['-3deg', '3deg'] });
   const lidRotate = lid.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '-16deg'] });
@@ -85,17 +88,25 @@ export function GossipBoxArt({ count, open, bump, size = 240, caption }: Props) 
         <View style={st.bodyShade} />
         <View style={[st.sticker, { transform: [{ rotate: '-4deg' }] }]}>
           {caption ? (
-            <Text style={st.stickerBig}>{caption}</Text>
+            <Text style={[st.stickerBig, captionSize(caption, scale)]} numberOfLines={2}>
+              {caption}
+            </Text>
           ) : (
             <>
-              <Text style={st.stickerBig}>{count}</Text>
-              <Text style={st.stickerSmall}>{count === 1 ? 'slip inside' : 'slips inside'}</Text>
+              <Text style={[st.stickerBig, { fontSize: 40 * scale, lineHeight: 42 * scale }]}>{count}</Text>
+              <Text style={[st.stickerSmall, { fontSize: 20 * scale, lineHeight: 22 * scale }]}>{t('collect.slips', { count })}</Text>
             </>
           )}
         </View>
       </View>
     </Animated.View>
   );
+}
+
+/** Long box names get smaller letters, so they fit on the sticker. */
+function captionSize(caption: string, scale: number) {
+  const fontSize = Math.round((caption.length <= 8 ? 40 : caption.length <= 16 ? 30 : 22) * scale);
+  return { fontSize, lineHeight: fontSize + 2, paddingHorizontal: 6 }; // the letters lean out of their line
 }
 
 const st = StyleSheet.create({
@@ -141,12 +152,13 @@ const st = StyleSheet.create({
     opacity: 0.35,
   },
   sticker: {
+    maxWidth: '88%',
     backgroundColor: C.paper,
     paddingHorizontal: 18,
     paddingVertical: 6,
     borderRadius: 4,
     alignItems: 'center',
   },
-  stickerBig: { fontFamily: F.hand, fontSize: 40, lineHeight: 42, color: C.paperInk },
+  stickerBig: { fontFamily: F.hand, fontSize: 40, lineHeight: 42, color: C.paperInk, textAlign: 'center' },
   stickerSmall: { fontFamily: F.hand, fontSize: 20, lineHeight: 22, color: C.paperInk },
 });

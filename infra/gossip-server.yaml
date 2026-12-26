@@ -1,0 +1,223 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >-
+  The Gossip Box server. Phones connect with wss:// to CloudFront, which forwards privately to one small EC2 instance.
+  There must only ever be one instance, because the server keeps its data in memory and in a single file.
+
+Parameters:
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+  SubnetId:
+    Type: AWS::EC2::Subnet::Id
+  CloudFrontPrefixListId:
+    Type: String
+  ImageId:
+    # Set once by deploy.sh. Changing it replaces the instance (data then comes back from the last backup).
+    Type: AWS::EC2::Image::Id
+
+Resources:
+  # server/server.tgz = the code to run, backup/data.json = hourly copy of the data.
+  Bucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      VersioningConfiguration:
+        Status: Enabled
+      LifecycleConfiguration:
+        Rules:
+          - Id: expire-old-versions
+            Status: Enabled
+            NoncurrentVersionExpiration:
+              NoncurrentDays: 7
+
+  Role:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: { Service: ec2.amazonaws.com }
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub arn:${AWS::Partition}:iam::aws:policy/AmazonSSMManagedInstanceCore
+      Policies:
+        - PolicyName: code-and-backups
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: s3:GetObject
+                Resource: [!Sub '${Bucket.Arn}/server/*', !Sub '${Bucket.Arn}/backup/*']
+              - Effect: Allow
+                Action: s3:PutObject
+                Resource: !Sub '${Bucket.Arn}/backup/*'
+              - Effect: Allow # lets a missing file show up as "not found" instead of "forbidden"
+                Action: s3:ListBucket
+                Resource: !GetAtt Bucket.Arn
+
+  InstanceProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      Roles: [!Ref Role]
+
+  SecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Gossip Box server, reachable only from CloudFront
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 3001
+          ToPort: 3001
+          SourcePrefixListId: !Ref CloudFrontPrefixListId
+          Description: CloudFront
+
+  Instance:
+    Type: AWS::EC2::Instance
+    Properties:
+      ImageId: !Ref ImageId
+      InstanceType: t4g.micro
+      CreditSpecification:
+        CPUCredits: standard # never bills for extra CPU
+      IamInstanceProfile: !Ref InstanceProfile
+      NetworkInterfaces:
+        - DeviceIndex: '0'
+          SubnetId: !Ref SubnetId
+          GroupSet: [!Ref SecurityGroup]
+          AssociatePublicIpAddress: true # for outgoing downloads only
+      MetadataOptions:
+        HttpTokens: required
+      BlockDeviceMappings:
+        - DeviceName: /dev/xvda
+          Ebs: { VolumeSize: 8, VolumeType: gp3, Encrypted: true }
+      Tags:
+        - { Key: Name, Value: gossip-box-server }
+      UserData:
+        Fn::Base64: !Sub |
+          #!/bin/bash
+          set -euxo pipefail
+          V=v24.24.0
+          SHA=1d72b6c0f94bed300f455af7a57c373b1b899cf6768c51176b336a200db5de31
+          curl -fsSL --retry 5 -o /tmp/node.tar.xz "https://nodejs.org/dist/$V/node-$V-linux-arm64.tar.xz"
+          echo "$SHA  /tmp/node.tar.xz" | sha256sum -c
+          mkdir -p /opt/node && tar -xJf /tmp/node.tar.xz -C /opt/node --strip-components=1
+          rm /tmp/node.tar.xz
+
+          useradd --system --shell /sbin/nologin gossip
+          mkdir -p /opt/gossip-box
+
+          cat > /etc/systemd/system/gossip-box.service <<'EOF'
+          [Unit]
+          Description=The Gossip Box server
+          After=network-online.target
+          Wants=network-online.target
+          [Service]
+          User=gossip
+          Environment=PORT=3001 DATA_FILE=/var/lib/gossip-box/data.json NODE_ENV=production
+          ExecStart=/opt/node/bin/node /opt/gossip-box/current/index.ts
+          Restart=always
+          RestartSec=2
+          StateDirectory=gossip-box
+          StateDirectoryMode=0700
+          ProtectSystem=strict
+          ProtectHome=true
+          PrivateTmp=true
+          NoNewPrivileges=true
+          IPAddressDeny=169.254.169.254
+          [Install]
+          WantedBy=multi-user.target
+          EOF
+
+          cat > /etc/systemd/system/gossip-backup.service <<'EOF'
+          [Unit]
+          Description=Back up the Gossip Box data
+          ConditionPathExists=/var/lib/gossip-box/data.json
+          [Service]
+          Type=oneshot
+          ExecStart=/usr/bin/aws s3 cp --only-show-errors /var/lib/gossip-box/data.json s3://${Bucket}/backup/data.json
+          EOF
+
+          cat > /etc/systemd/system/gossip-backup.timer <<'EOF'
+          [Timer]
+          OnCalendar=hourly
+          [Install]
+          WantedBy=timers.target
+          EOF
+
+          # Fetch the code in the bucket and (re)start the server. Restores the backup if this machine has no data yet.
+          cat > /usr/local/bin/gossip-update <<'EOF'
+          #!/bin/bash
+          set -euo pipefail
+          new=$(mktemp -d /opt/gossip-box/release.XXXXXX)
+          aws s3 cp --only-show-errors s3://${Bucket}/server/server.tgz "$new.tgz"
+          tar -xzf "$new.tgz" -C "$new" --no-same-owner
+          rm "$new.tgz"
+          chmod -R a+rX "$new"
+          data=/var/lib/gossip-box/data.json
+          if [ ! -e "$data" ] && aws s3 ls s3://${Bucket}/backup/data.json >/dev/null; then
+            install -d -m 700 -o gossip -g gossip /var/lib/gossip-box
+            aws s3 cp --only-show-errors s3://${Bucket}/backup/data.json "$data"
+            chown gossip:gossip "$data"
+          fi
+          ln -sfn "$new" /opt/gossip-box/current
+          systemctl enable gossip-box
+          systemctl restart gossip-box
+          for i in $(seq 20); do
+            if curl -fs localhost:3001; then
+              find /opt/gossip-box -maxdepth 1 -name 'release.*' ! -path "$new" -exec rm -rf {} +
+              exit 0
+            fi
+            sleep 1
+          done
+          journalctl -u gossip-box -n 30 --no-pager
+          exit 1
+          EOF
+          chmod 755 /usr/local/bin/gossip-update
+
+          systemctl daemon-reload
+          systemctl enable --now gossip-backup.timer
+          # On the very first boot there is no code yet; deploy.sh uploads it and runs gossip-update.
+          if aws s3 ls s3://${Bucket}/server/server.tgz; then gossip-update; fi
+
+  VpcOrigin:
+    Type: AWS::CloudFront::VpcOrigin
+    Properties:
+      VpcOriginEndpointConfig:
+        Name: !Sub ${AWS::StackName}
+        Arn: !Sub arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:instance/${Instance}
+        HTTPPort: 3001
+        HTTPSPort: 443
+        OriginProtocolPolicy: http-only
+
+  Distribution:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Comment: The Gossip Box server
+        Enabled: true
+        PriceClass: PriceClass_100
+        Origins:
+          - Id: server
+            DomainName: !GetAtt Instance.PrivateDnsName
+            VpcOriginConfig:
+              VpcOriginId: !GetAtt VpcOrigin.Id
+        DefaultCacheBehavior:
+          TargetOriginId: server
+          ViewerProtocolPolicy: https-only
+          AllowedMethods: [GET, HEAD]
+          CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad # Managed-CachingDisabled
+          OriginRequestPolicyId: 216adef6-5c7f-47e4-b989-5492eafa07d3 # Managed-AllViewer (needed for WebSockets)
+
+Outputs:
+  ServerUrl:
+    Value: !Sub wss://${Distribution.DomainName}
+  Bucket:
+    Value: !Ref Bucket
+  InstanceId:
+    Value: !Ref Instance
